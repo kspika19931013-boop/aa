@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>収支ノート</title>
+<meta name="claude:search" content="毎月の収入と項目ごとの支出を入力する家計簿アプリ。今ある金額から12か月先までの残高を予測し、いつマイナスになりそうかを表示する。月別・年間の集計とCSVの読み書きつき。家計簿、収支管理、budget tracker。">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="収支ノート">
 <meta name="theme-color" content="#f3f5f2" media="(prefers-color-scheme:light)">
@@ -11,8 +12,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <style>
-:root{color-scheme:light dark;--bg:#f3f5f2;--card:#fff;--ink:#1b2420;--sub:#5d6963;--line:#e0e5e1;--in:#17694a;--out:#a8432f;--field:#f3f5f2}
-@media(prefers-color-scheme:dark){:root{--bg:#121614;--card:#1d2321;--ink:#e9eeeb;--sub:#9daaa4;--line:#313a36;--in:#6fcfa3;--out:#f0957f;--field:#29312e}}
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f2,#121614);--card:light-dark(#fff,#1d2321);--ink:light-dark(#1b2420,#e9eeeb);--sub:light-dark(#5d6963,#9daaa4);--line:light-dark(#e0e5e1,#313a36);--in:light-dark(#17694a,#6fcfa3);--out:light-dark(#a8432f,#f0957f);--field:light-dark(#f3f5f2,#29312e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Hiragino Sans",sans-serif;-webkit-text-size-adjust:100%}
@@ -21,8 +22,8 @@ button,input{font:inherit;color:inherit}
 button{background:none;border:0;min-height:44px;cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:2px solid var(--in);outline-offset:1px}
 header{position:sticky;top:0;z-index:2;background:var(--bg);padding:calc(8px + env(safe-area-inset-top)) 0 12px}
-.nav{display:flex;align-items:center;justify-content:space-between}
-.nav button{width:48px;font-size:26px}
+.nav{min-height:44px;display:flex;align-items:center;justify-content:space-between}
+.nav h1:first-child,.nav [hidden]+h1{flex:1}.nav button{width:48px;font-size:26px}
 h1{font-size:19px;margin:0}
 .bal{display:flex;justify-content:space-between;align-items:baseline}
 .bal b{font-size:32px;line-height:1.3}
@@ -55,6 +56,13 @@ dialog h3{margin:0 0 12px;font-size:17px}
 dialog input{width:100%;height:48px}
 .acts{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
 .acts button{padding:0 12px}
+#head{font-size:21px;line-height:1.45;font-weight:700;margin:0;padding:12px 0 4px;text-wrap:balance}
+#sub{margin:0;padding-bottom:12px}
+.main{background:#17694a;color:#fff}
+tr.neg{background:color-mix(in srgb,var(--out) 12%,transparent)}
+#stat{margin:0;min-height:20px;font-size:13px;color:var(--sub);text-align:right}
+#stat.out{color:var(--out)}
+#mt{white-space:pre-line;margin:0}
 .ok{background:#17694a;color:#fff;border-radius:10px;flex:1}
 </style>
 </head>
@@ -62,10 +70,19 @@ dialog input{width:100%;height:48px}
 <main>
 <header>
  <div class="nav"><button id="prev" aria-label="前へ">‹</button><h1 id="title"></h1><button id="next" aria-label="次へ">›</button></div>
- <div class="bal"><span>残り</span><b class="num" id="bal"></b></div>
- <div class="pair num"><span>収入 <span id="tin"></span></span><span>支出 <span id="tout"></span></span></div>
+ <div class="bal"><span id="bl">残り</span><b class="num" id="bal"></b></div>
+ <div class="pair num" id="pair"><span>収入 <span id="tin"></span></span><span>支出 <span id="tout"></span></span></div>
+<p id="stat" role="status"></p>
 </header>
-<div id="month">
+<p id="load">読み込み中…</p>
+<div id="all" hidden>
+ <button class="wide main" id="cash"></button>
+ <section><p id="head"></p><p id="sub" class="note"></p></section>
+ <section id="fs"><h2>これから12か月の予測</h2><table class="num"><thead><tr><th>月</th><th>収入</th><th>支出</th><th>月末の残高</th></tr></thead><tbody id="fb"></tbody></table></section>
+ <section><h2>予測に使う毎月の金額</h2><div id="pin"></div><div id="pout"></div></section>
+ <p class="note">空欄なら、直近3か月の平均（薄い数字）で計算します。変えたい項目だけ入力してください。ボーナスや車検など特定の月だけの金額は、「月」の画面でその月に入れると予測に反映されます。</p>
+</div>
+<div id="month" hidden>
  <section><h2>収入<span class="num in" id="sin"></span></h2><div id="lin"></div><button class="add" data-add="in">＋ 収入の項目を追加</button></section>
  <section><h2>支出<span class="num out" id="sout"></span></h2><div id="lout"></div><button class="add" data-add="out">＋ 支出の項目を追加</button></section>
  <button class="wide" id="copy">先月の金額を空欄にコピー</button>
@@ -77,10 +94,10 @@ dialog input{width:100%;height:48px}
  <button class="wide" id="exp">CSVに書き出す（バックアップ）</button>
  <button class="wide" id="imp">CSVを読み込む</button>
  <input type="file" id="file" accept=".csv,text/csv" hidden>
- <p class="note">CSVの列は「年月, 区分, 項目, 金額」です（例：2026年12月, 支出, 食費, 30000）。データはこの端末の中だけにあるので、ときどき書き出しておくと安心です。</p>
+ <p class="note">CSVの列は「年月, 区分, 項目, 金額」です（例：2026年12月, 支出, 食費, 30000）。今ある金額と予測の設定も一緒に書き出します。<span id="where"></span></p>
 </div>
 </main>
-<nav class="tabs"><button id="tm">月</button><button id="ty">年間</button></nav>
+<nav class="tabs" id="tabs"><button id="ta">全体</button><button id="tm">月</button><button id="ty">年間</button></nav>
 
 <dialog id="dlg"><form id="form" novalidate>
  <h3 id="dt"></h3><input id="di" autocomplete="off">
@@ -88,22 +105,76 @@ dialog input{width:100%;height:48px}
  <div class="acts"><button type="button" id="cancel">キャンセル</button><button class="ok">OK</button></div>
 </form></dialog>
 
+<dialog id="mdl"><p id="mt"></p><div class="acts"><button type="button" id="mno">キャンセル</button><button type="button" class="ok" id="myes">OK</button></div></dialog>
+
 <script>
 const $=id=>document.getElementById(id), KEY='shushi-v1';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const mk=(type,name)=>({id:uid(),type,name});
-const fresh=()=>({items:[...['給料','その他の収入'].map(n=>mk('in',n)),
- ...['家賃','電気','ガス','水道','スマホ・ネット','食費','日用品','交通費','保険','サブスク','交際費','その他'].map(n=>mk('out',n))],months:{}});
-let db;
-const raw=localStorage.getItem(KEY);
-try{db=raw?JSON.parse(raw):fresh();if(!db.items||!db.months)throw 0}
-catch{localStorage.setItem(KEY+'-broken-'+Date.now(),raw);db=fresh();alert('保存データを読み込めませんでした。元のデータは端末内に残してあります。')}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch{alert('保存できませんでした。端末の空き容量を確認してください。')}}
+const fresh=()=>({items:[...['給料','その他の収入'].map(n=>['in',n]),
+ ...['家賃','電気','ガス','水道','スマホ・ネット','食費','日用品','交通費','保険','サブスク','交際費','その他'].map(n=>['out',n])].map(([type,name],i)=>({id:'d'+i,type,name})),months:{}});
+let db=fresh(),ready=false;
 
-const now=new Date();let y=now.getFullYear(),m=now.getMonth()+1,view='month';
+// 画面内のメッセージ（埋め込み先では alert / confirm が使えないため）
+let answer;
+function msg(text,cancel=false){$('mt').textContent=text;$('mno').hidden=!cancel;$('mdl').showModal();return new Promise(r=>answer=r)}
+$('myes').onclick=()=>{answer(true);$('mdl').close()};$('mno').onclick=()=>$('mdl').close();
+$('mdl').onclose=()=>answer(false);
+function stat(t,bad){$('stat').textContent=t;$('stat').className=bad?'out':''}
+
+// 保存先: Claude内のページなら本人専用の保存領域、単体で開いたときは端末のlocalStorage
+const hosted=!!window.claude||window!==window.top;
+let col,known={},timer,writing=false,held;
+const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a<b?-1:1)):x);
+function toDocs(){const d={items:{list:db.items}};if(db.cash)d.cash=db.cash;
+ for(const k of new Set([...Object.keys(db.months),...Object.keys(known).filter(i=>i[0]==='m').map(i=>i.slice(2))]))d['m-'+k]={v:db.months[k]||{}};return d}
+function save(){
+ if(!hosted){try{localStorage.setItem(KEY,JSON.stringify(db))}catch{stat('保存できませんでした。端末の空き容量を確認してください。',true)}return}
+ stat('保存中…');clearTimeout(timer);timer=setTimeout(flush,500)}
+async function flush(){
+ clearTimeout(timer);if(writing||!col)return;writing=true;
+ try{for(;;){const e=Object.entries(toDocs()).find(([id,d])=>canon(d)!==known[id]);if(!e)break;
+   const c=canon(e[1]);await col.doc(e[0]).set(JSON.parse(c));known[e[0]]=c}
+  stat('保存しました')}
+ catch(e){const again=!['revoked','not_granted','quota_exceeded','invalid_argument'].includes(e?.code);
+  stat(again?'まだ保存できていません。自動でやり直します。':'保存できません。ページを開き直してください。',true);if(again)timer=setTimeout(flush,5000)}
+ finally{writing=false}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&timer&&hosted)flush()});
+const busy=()=>$('dlg').open||$('mdl').open||document.activeElement?.tagName==='INPUT';
+function receive(snap){
+ if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
+ if(ready&&busy()){held=snap;return}
+ held=null;const mine=toDocs();
+ for(const d of snap.docs){const v=JSON.parse(JSON.stringify(d.data())),c=canon(v);
+  // まだ送っていない手元の変更は上書きしない
+  if(!ready||!mine[d.id]||canon(mine[d.id])===known[d.id]){
+   if(d.id==='items')db.items=v.list;else if(d.id==='cash')db.cash=v;
+   else if(d.id.startsWith('m-')){if(Object.keys(v.v).length)db.months[d.id.slice(2)]=v.v;else delete db.months[d.id.slice(2)]}}
+  known[d.id]=c}
+ start()}
+const later=()=>setTimeout(()=>{if(held&&!busy())receive(held)},400);
+document.addEventListener('focusout',later);$('dlg').addEventListener('close',later);$('mdl').addEventListener('close',later);
+function start(){ready=true;$('load').hidden=true;render()}
+async function boot(){
+ $('where').textContent=hosted?'データはClaude上のあなた専用の領域に保存されます。':'データはこの端末の中だけにあるので、ときどき書き出しておくと安心です。';
+ if(!hosted){
+  const raw=localStorage.getItem(KEY);
+  if(raw)try{const d=JSON.parse(raw);if(!d.items||!d.months)throw 0;db=d}
+   catch{localStorage.setItem(KEY+'-broken-'+Date.now(),raw);msg('保存データを読み込めませんでした。元のデータは端末内に残してあります。')}
+  navigator.storage?.persist?.();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+  return start()}
+ const fail=()=>{if(!ready)$('load').textContent='データを読み込めません。電波とClaudeへのログインを確認して、開き直してください。';else stat('接続が切れました。ページを開き直してください。',true)};
+ const slow=setTimeout(fail,10000);
+ try{const[store,user]=await Promise.all([claude.use('db'),claude.use('user')]),id=await user?.id();
+  if(!store||!id)return fail();
+  col=store.collection('data/users/'+id);
+  col.onSnapshot(q=>{if(!q.metadata.fromCache)clearTimeout(slow);receive(q)},fail)}
+ catch{fail()}}
+
+const now=new Date();let y=now.getFullYear(),m=now.getMonth()+1,view='all';
 const key=(yy=y,mm=m)=>yy+'-'+String(mm).padStart(2,'0');
 const prevKey=()=>m===1?key(y-1,12):key(y,m-1);
-const yen=n=>(n<0?'−':'')+'¥'+Math.abs(n).toLocaleString('ja-JP');
+const yen=n=>(n<0?'−\u2060':'')+'¥'+Math.abs(n).toLocaleString('ja-JP');
 const fmt=n=>n===undefined?'':n.toLocaleString('ja-JP');
 // 数字として読めなければ undefined
 function parse(s){s=String(s).normalize('NFKC').replace(/[,\s¥円]/g,'').replace(/^[−△▲]/,'-');
@@ -115,6 +186,43 @@ const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(t
 // 削除した項目は、金額が入っている月にだけ表示する
 const shown=type=>db.items.filter(i=>i.type===type&&(!i.off||val(key(),i.id)!==undefined));
 
+const net=k=>total(k,'in')-total(k,'out');
+const thisKey=()=>{const d=new Date();return key(d.getFullYear(),d.getMonth()+1)};
+const addM=(k,n)=>{const t=+k.slice(0,4)*12+ +k.slice(5)-1+n;return key(Math.floor(t/12),t%12+1)};
+const label=k=>`${+k.slice(0,4)}年${+k.slice(5)}月`;
+// 今ある金額 = 最後に入力した残高 + それ以降に増減した収支
+function cashNow(){const c=db.cash;if(!c)return;let s=c.amt-c.net;for(let k=c.k;k<=thisKey();k=addM(k,1))s+=net(k);return s}
+function setCash(n,k=thisKey()){db.cash={amt:n,k,net:net(k)}}
+// 毎月の見込み額: 記録のある直近3か月の平均。過去の記録がない項目は今月の金額
+function auto(it){const t=thisKey(),past=Object.keys(db.months).filter(k=>k<t).sort(),first=past.find(k=>val(k,it.id)!==undefined);
+ if(!first)return val(t,it.id)||0;
+ const h=past.slice(-3).filter(k=>k>=first);return Math.round(h.reduce((s,k)=>s+(val(k,it.id)||0),0)/h.length)}
+const est=it=>it.off?0:it.plan??auto(it);
+function forecast(){let bal=cashNow()??0;const t=thisKey(),es=db.items.map(i=>[i,est(i)]);
+ return Array.from({length:13},(_,n)=>{const k=addM(t,n),o={k,in:0,out:0};
+  for(const[i,e]of es){const v=val(k,i.id);o[i.type]+=n?v??e:Math.max(0,e-(v||0))} // 今月は、まだ入力していない残り分だけ
+  bal+=o.in-o.out;o.bal=bal;return o})}
+function whole(){
+ const c=cashNow(),f=forecast(),flow=db.items.reduce((s,i)=>s+(i.type==='in'?1:-1)*est(i),0),some=db.items.some(i=>est(i));
+ $('bal').textContent=c===undefined?'未入力':yen(c);$('bal').className='num '+(c<0?'out':'');
+ $('cash').textContent=c===undefined?'今ある金額を入力する':'今ある金額を更新する';
+ $('fs').hidden=c===undefined||!some;
+ let h,u='';const bad=f.find(r=>r.bal<0),end=f[12],low=f.reduce((a,b)=>b.bal<a.bal?b:a),pace=`毎月の見込みは${flow<0?'':'+'}${yen(flow)}です。`;
+ if(c===undefined){h='まず、今ある金額を入れてください';u='銀行・現金などの合計です。そこから先の残高を予測します。'}
+ else if(!some){h='収入と支出を入れると予測が出ます';u='「月」の画面で入力するか、下の「毎月の金額」に入れてください。'}
+ else if(bad){h=`${label(bad.k)}末に ${yen(bad.bal)} になりそうです`;u=`12か月先までで一番少ないのは${label(low.k)}末の${yen(low.bal)}。`+pace}
+ else{h='12か月先まで、マイナスにはならなそうです';u=`${label(end.k)}末の見込みは${yen(end.bal)}。`+pace}
+ $('head').textContent=h;$('head').className=bad&&c!==undefined&&some?'out':'';$('sub').textContent=u;
+ $('fb').replaceChildren(...f.map((r,n)=>el('tr',{className:r.bal<0?'neg':''},el('th',{textContent:n?`${n===1||r.k.endsWith('-01')?r.k.slice(2,4)+'年':''}${+r.k.slice(5)}月`:'今月の残り'}),
+  el('td',{textContent:fmt(r.in)}),el('td',{textContent:fmt(r.out)}),el('td',{textContent:fmt(r.bal),className:r.bal<0?'out':''}))));
+}
+function planRow(it){
+ const inp=el('input',{inputMode:'numeric',autocomplete:'off',className:'num',value:fmt(it.plan),placeholder:fmt(auto(it)),ariaLabel:it.name+'の毎月の見込み'});
+ inp.onfocus=()=>{inp.value=it.plan??'';inp.select()};
+ inp.oninput=()=>{const n=parse(inp.value);if(n===undefined&&inp.value.trim())return;if(n===undefined)delete it.plan;else it.plan=n;save();whole()};
+ inp.onblur=()=>{inp.value=fmt(it.plan)};inp.onkeydown=e=>{if(e.key==='Enter')inp.blur()};
+ return el('div',{className:'row'},el('span',{className:'name',textContent:it.name}),el('span',{className:'note '+it.type,textContent:it.type==='in'?'収入':'支出'}),inp)}
+
 function totals(){
  const ks=view==='month'?[key()]:Array.from({length:12},(_,i)=>key(y,i+1));
  const a=ks.reduce((s,k)=>s+total(k,'in'),0),b=ks.reduce((s,k)=>s+total(k,'out'),0);
@@ -122,10 +230,13 @@ function totals(){
  $('bal').textContent=yen(a-b);$('bal').className='num '+(a-b<0?'out':'');
 }
 function render(){
- const mo=view==='month';
- $('month').hidden=!mo;$('year').hidden=mo;
- $('title').textContent=mo?`${y}年${m}月`:`${y}年`;
- $('tm').toggleAttribute('aria-current',mo);$('ty').toggleAttribute('aria-current',!mo);
+if(!ready)return;
+ const mo=view==='month',al=view==='all';
+ $('all').hidden=!al;$('month').hidden=!mo;$('year').hidden=view!=='year';
+ $('pair').hidden=$('prev').hidden=$('next').hidden=al;$('bl').textContent=al?'今ある金額':'残り';
+ $('title').textContent=al?'全体':mo?`${y}年${m}月`:`${y}年`;
+ for(const[b,v]of[['ta','all'],['tm','month'],['ty','year']])if(view===v)$(b).setAttribute('aria-current','page');else $(b).removeAttribute('aria-current');
+ if(al){for(const t of['in','out'])$('p'+t).replaceChildren(...db.items.filter(i=>i.type===t&&!i.off).map(planRow));return whole()}
  if(mo)for(const t of['in','out'])$('l'+t).replaceChildren(...shown(t).map(row));else year();
  totals();
 }
@@ -158,33 +269,39 @@ function ask(title,value,num,fn){done=fn;cur=null;$('dt').textContent=title;$('d
 $('form').onsubmit=e=>{e.preventDefault();if(done($('di').value.trim())===false)$('di').focus();else $('dlg').close()};
 $('cancel').onclick=()=>$('dlg').close();
 const taken=(type,name,self)=>db.items.find(i=>i!==self&&i.type===type&&i.name===name);
-function edit(it){ask('項目を編集',it.name,false,s=>{if(!s)return false;if(taken(it.type,s,it)){alert('同じ名前の項目があります（削除済みを含む）。');return false}it.name=s;save();render()});cur=it;$('tools').hidden=false}
+function edit(it){ask('項目を編集',it.name,false,s=>{if(!s)return false;if(taken(it.type,s,it)){msg('同じ名前の項目があります（削除済みを含む）。');return false}it.name=s;save();render()});cur=it;$('tools').hidden=false}
 function move(d){const l=shown(cur.type),o=l[l.indexOf(cur)+d];if(!o)return;
  const a=db.items;a.splice(a.indexOf(cur),1);a.splice(a.indexOf(o)+(d>0?1:0),0,cur);save();render()}
 $('up').onclick=()=>move(-1);$('down').onclick=()=>move(1);
-$('del').onclick=()=>{
+$('del').onclick=async()=>{
  const used=Object.keys(db.months).some(k=>val(k,cur.id)!==undefined);
- if(!confirm(`「${cur.name}」を削除しますか？`+(used?'\n金額を入力済みの月には残ります。':'')))return;
+ if(!await msg(`「${cur.name}」を削除しますか？`+(used?'\n金額を入力済みの月には残ります。':''),true))return;
  if(used)cur.off=true;else db.items.splice(db.items.indexOf(cur),1);
  save();$('dlg').close();render()};
 document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>ask(b.dataset.add==='in'?'収入の項目を追加':'支出の項目を追加','',false,s=>{
  if(!s)return false;const t=b.dataset.add,o=taken(t,s);
- if(o&&!o.off){alert('同じ名前の項目があります。');return false}
+ if(o&&!o.off){msg('同じ名前の項目があります。');return false}
  if(o)delete o.off;else db.items.push(mk(t,s));save();render()}));
 
 function step(d){if(view==='year')y+=d;else{m+=d;if(m<1){m=12;y--}if(m>12){m=1;y++}}render()}
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+$('ta').onclick=()=>{view='all';render();scrollTo(0,0)};
+$('cash').onclick=()=>ask('今ある金額（銀行・現金などの合計）',cashNow()??'',true,s=>{const n=parse(s);if(n===undefined)return false;setCash(n);save();render()});
 $('tm').onclick=()=>{view='month';render();scrollTo(0,0)};$('ty').onclick=()=>{view='year';render();scrollTo(0,0)};
 $('copy').onclick=()=>{const p=prevKey();let c=0;
  for(const i of db.items){const v=val(p,i.id);if(!i.off&&v!==undefined&&val(key(),i.id)===undefined){put(key(),i.id,v);c++}}
- if(!c)return alert('コピーできる金額がありません。');save();render()};
+ if(!c)return msg('コピーできる金額がありません。');save();render()};
 
 const q=s=>/[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
 $('exp').onclick=async()=>{
  const out=['年月,区分,項目,金額'];
  for(const k of Object.keys(db.months).sort())for(const i of db.items){const v=val(k,i.id);
   if(v!==undefined)out.push([`${+k.slice(0,4)}年${+k.slice(5)}月`,i.type==='in'?'収入':'支出',q(i.name),v].join(','))}
+ const t=label(thisKey());
+ for(const i of db.items)if(i.plan!==undefined&&!i.off)out.push([t,i.type==='in'?'収入予測':'支出予測',q(i.name),i.plan].join(','));
+ if(db.cash)out.push([t,'残高','今ある金額',cashNow()].join(','));
  const d=new Date(),f=new File(['\ufeff'+out.join('\r\n')+'\r\n'],`shushi-${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.csv`,{type:'text/csv'});
+ if(hosted){try{const dl=await claude.use('downloads');if(!dl)throw 0;await dl.save({filename:f.name,data:f})}catch{msg('書き出しは完了しませんでした。')}return}
  if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
  const u=URL.createObjectURL(f);el('a',{href:u,download:f.name}).click();setTimeout(()=>URL.revokeObjectURL(u),6e4)};
 function csv(t){const rows=[];let r=[],c='',s=false;
@@ -201,17 +318,17 @@ $('file').onchange=async()=>{
  const sum=new Map();let ok=0,bad=0;
  for(const r of csv(t)){
   if(r.every(c=>!c.trim())||r[0].trim()==='年月')continue;
-  const d=r[0].normalize('NFKC').match(/^\s*(\d{4})\D+(\d{1,2})(?!\d)/),ty={収入:'in',支出:'out'}[r[1]?.trim()],n=r[2]?.trim(),v=parse(r[3]??'');
+  const d=r[0].normalize('NFKC').match(/^\s*(\d{4})\D+(\d{1,2})(?!\d)/),ty={収入:'in',支出:'out',収入予測:'pin',支出予測:'pout',残高:'cash'}[r[1]?.trim()],n=r[2]?.trim(),v=parse(r[3]??'');
   if(!d||+d[2]<1||+d[2]>12||!ty||!n||v===undefined){bad++;continue}
   const id=JSON.stringify([key(+d[1],+d[2]),ty,n]);sum.set(id,(sum.get(id)||0)+v);ok++}
- if(!ok)return alert('読み込める行がありませんでした。列は「年月, 区分, 項目, 金額」にしてください。');
- if(!confirm(`${ok}行を読み込みます。`+(bad?`\n形式が合わない${bad}行は飛ばします。`:'')+'\n同じ月・同じ項目の金額は上書きされます。'))return;
- for(const[id,v]of sum){const[k,ty,n]=JSON.parse(id);let i=taken(ty,n);if(!i)db.items.push(i=mk(ty,n));put(k,i.id,v)}
- save();render();alert('読み込みました。')};
+ if(!ok)return msg('読み込める行がありませんでした。列は「年月, 区分, 項目, 金額」にしてください。');
+ if(!await msg(`${ok}行を読み込みます。`+(bad?`\n形式が合わない${bad}行は飛ばします。`:'')+'\n同じ月・同じ項目の金額は上書きされます。',true))return;
+ let cash;for(const[id,v]of sum){const[k,ty,n]=JSON.parse(id);if(ty==='cash'){cash=[v,k];continue}
+  const p=ty[0]==='p',t=p?ty.slice(1):ty;let i=taken(t,n);if(!i)db.items.push(i=mk(t,n));if(p){i.plan=v;delete i.off}else put(k,i.id,v)}
+ if(cash)setCash(...cash);
+ save();render();msg('読み込みました。')};
 
-save();render();
-navigator.storage?.persist?.();
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+boot();
 </script>
 </body>
 </html>
