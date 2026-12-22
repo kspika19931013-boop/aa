@@ -54,8 +54,8 @@ dialog{width:min(340px,calc(100vw - 32px));border:0;border-radius:16px;backgroun
 dialog::backdrop{background:#0007}
 dialog h3{margin:0 0 12px;font-size:17px}
 dialog input{width:100%;height:48px}
-select{font:inherit;color:inherit;font-size:16px;height:44px;border:0;border-radius:9px;background:var(--field);padding:0 8px}
-.fl{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:12px;font-size:14px}
+select{min-width:0;font:inherit;color:inherit;font-size:16px;height:44px;border:0;border-radius:9px;background:var(--field);padding:0 8px}
+.fl{white-space:nowrap;display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:12px;font-size:14px}
 dialog .fl input{width:150px;text-align:right}
 .row input.virt{color:var(--sub);font-style:italic}
 .done{width:44px;padding:0;font-size:14px;color:var(--in);font-weight:700}
@@ -96,10 +96,11 @@ tr.neg{background:color-mix(in srgb,var(--out) 12%,transparent)}
 <div id="month" hidden>
  <section><h2>収入<span class="num in" id="sin"></span></h2><div id="lin"></div><button class="add" data-add="in">＋ 収入の項目を追加</button></section>
  <section><h2>クレジットカード<span class="num out" id="scard"></span></h2><div id="lcard"></div><button class="add" data-add="card">＋ カードを追加</button></section>
- <section><h2>その他の引き落とし・支出<span class="num out" id="soth"></span></h2><div id="lout"></div><button class="add" data-add="out">＋ 支出の項目を追加</button></section>
+ <section><h2>毎月の支出<span class="num out" id="soth"></span></h2><div id="lout"></div><button class="add" data-add="out">＋ 毎月の支出を追加</button></section>
+ <section><h2>毎月じゃない支出<span class="num out" id="sonce"></span></h2><div id="lonce"></div><button class="add" data-add="once">＋ この月だけの支出を追加</button></section>
  <p id="mvn" class="note" hidden></p>
  <button class="wide" id="copy">先月の金額を空欄にコピー</button>
- <p class="note">項目名をタップすると、毎月の固定額・名前・周期の変更、並べ替え、削除ができます。薄い数字は固定額から入った予定です。引き落としや入金が終わったら「済」を押してください。金額が違う月は、その月だけ上書きできます。</p>
+ <p class="note">項目名をタップすると、毎月の固定額・名前・周期の変更、並べ替え、削除ができます。薄い数字は固定額から入った予定です。引き落としや入金が終わったら「済」を押してください。金額が違う月は、その月だけ上書きできます。「毎月じゃない支出」は、追加した月にだけ出ます。先の月に入れておくと、予測にも反映されます。</p>
 </div>
 <div id="year" hidden>
  <section><table class="num"><thead><tr><th>月</th><th>収入</th><th>支出</th><th>残り</th></tr></thead><tbody id="yb"></tbody></table></section>
@@ -108,15 +109,15 @@ tr.neg{background:color-mix(in srgb,var(--out) 12%,transparent)}
  <button class="wide" id="imp">CSVを読み込む</button>
  <input type="file" id="file" accept=".csv,text/csv" hidden>
  <p class="note">CSVの列は「年月, 区分, 項目, 金額」です（例：2026年12月, 支出, 食費, 30000）。今ある金額と予測の設定も一緒に書き出します。<span id="where"></span></p>
- <p class="note">版：2026-12-22.2</p>
+ <p class="note">版：2026-12-22.3</p>
 </div>
 </main>
 <nav class="tabs" id="tabs"><button id="ta">全体</button><button id="tm">月</button><button id="ty">年間</button></nav>
 
 <dialog id="dlg"><form id="form" novalidate>
  <h3 id="dt"></h3><input id="di" autocomplete="off">
- <label class="fl" id="fxl">毎月の固定額<input id="fx" inputmode="numeric" autocomplete="off" placeholder="なし" class="num"></label>
- <label class="fl" id="cyl">周期<select id="cy"><option value="">毎月</option><option value="even">2か月に1回（偶数月）</option><option value="odd">2か月に1回（奇数月）</option></select></label>
+ <label class="fl" id="fxl"><span id="fxt"></span><input id="fx" inputmode="numeric" autocomplete="off" placeholder="なし" class="num"></label>
+ <label class="fl" id="cyl">周期<select id="cy"><option value="">毎月</option><option value="even">2か月に1回（偶数月）</option><option value="odd">2か月に1回（奇数月）</option><option value="once">毎月じゃない（この月だけ）</option></select></label>
  <label class="chk" id="cdl"><input type="checkbox" id="cd"><span>クレジットカード</span></label>
  <label class="chk" id="mvl"><input type="checkbox" id="mv"><span>貯金などとの間の移動（今ある金額と予測には数えない）</span></label>
  <div class="acts" id="tools"><button type="button" id="up">↑ 上へ</button><button type="button" id="down">↓ 下へ</button><button type="button" id="del" class="out">削除</button></div>
@@ -211,7 +212,7 @@ function put(k,id,n){const o=db.months[k]??={};if(n===undefined)delete o[id];els
 // 固定額(plan)は今月以降の未入力の月に「予定」として現れ、月が変わると実績として書き込まれる
 const virt=(k,it)=>val(k,it.id)===undefined&&!it.off&&it.plan!==undefined&&k>=thisKey()&&due(it,k)?it.plan:undefined;
 const got=(k,it)=>val(k,it.id)??virt(k,it);
-const grp=i=>i.type==='in'?'in':i.card?'card':'out';
+const grp=i=>i.type==='in'?'in':i.card?'card':i.once?'once':'out';
 const total=(k,type)=>db.items.reduce((s,i)=>i.type===type?s+(got(k,i)||0):s,0);
 function setPlan(it,n){if(n===undefined){delete it.plan;delete it.from}else{it.plan=n;it.from??=thisKey()}}
 function roll(){const t=thisKey();let ch=false;
@@ -221,7 +222,7 @@ function roll(){const t=thisKey();let ch=false;
  if(ch)save()}
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
 // 削除した項目は、金額が入っている月にだけ表示する
-const shown=g=>db.items.filter(i=>grp(i)===g&&(!i.off||val(key(),i.id)!==undefined));
+const shown=g=>db.items.filter(i=>grp(i)===g&&(!i.off&&!i.once||val(key(),i.id)!==undefined));
 
 // 貯金との間の移動は、手元のお金全体の増減には数えない
 const net=k=>db.items.reduce((s,i)=>i.move?s:s+(i.type==='in'?1:-1)*(val(k,i.id)||0),0);
@@ -237,7 +238,7 @@ const due=(it,k)=>!it.cyc||(+k.slice(5)%2===0)===(it.cyc==='even');
 function auto(it){const t=thisKey(),past=Object.keys(db.months).filter(k=>k<t&&due(it,k)).sort(),first=past.find(k=>val(k,it.id)!==undefined);
  if(!first)return val(t,it.id)||0;
  const h=past.slice(-3).filter(k=>k>=first);return Math.round(h.reduce((s,k)=>s+(val(k,it.id)||0),0)/h.length)}
-const est=it=>it.off||it.move?0:it.plan??auto(it);
+const est=it=>it.off||it.move||it.once?0:it.plan??auto(it);
 function forecast(){let bal=cashNow()??0;const t=thisKey(),es=db.items.filter(i=>!i.move).map(i=>[i,est(i)]);
  return Array.from({length:13},(_,n)=>{const k=addM(t,n),o={k,in:0,out:0};
   for(const[i,a]of es){const v=val(k,i.id),e=due(i,k)?a:0;o[i.type]+=n?v??e:i.plan!==undefined&&v!==undefined?0:Math.max(0,e-(v||0))} // 今月は、まだ入力していない残り分だけ
@@ -269,7 +270,7 @@ function totals(){
  const ks=view==='month'?[key()]:Array.from({length:12},(_,i)=>key(y,i+1));
  const a=ks.reduce((s,k)=>s+total(k,'in'),0),b=ks.reduce((s,k)=>s+total(k,'out'),0);
  $('tin').textContent=$('sin').textContent=yen(a);$('tout').textContent=yen(b);
- for(const[id,g]of[['scard','card'],['soth','out']])$(id).textContent=yen(shown(g).reduce((s,i)=>s+(got(key(),i)||0),0));
+ for(const[id,g]of[['scard','card'],['soth','out'],['sonce','once']])$(id).textContent=yen(shown(g).reduce((s,i)=>s+(got(key(),i)||0),0));
  const mv=mo=>db.items.filter(i=>i.move&&i.type===mo).reduce((s,i)=>s+(got(key(),i)||0),0),mi=mv('in'),mu=mv('out');
  $('mvn').hidden=!mi&&!mu;$('mvn').textContent=[mi&&`収入のうち ${yen(mi)}`,mu&&`支出のうち ${yen(mu)}`].filter(Boolean).join('、')+` は貯金などとの間の移動です。除くと ${yen(a-mi-b+mu)} です。`;
  $('bal').textContent=yen(a-b);$('bal').className='num '+(a-b<0?'out':'');
@@ -281,8 +282,8 @@ if(!ready)return;
  $('pair').hidden=$('prev').hidden=$('next').hidden=al;$('bl').textContent=al?'今ある金額':'残り';
  $('title').textContent=al?'全体':mo?`${y}年${m}月`:`${y}年`;
  for(const[b,v]of[['ta','all'],['tm','month'],['ty','year']])if(view===v)$(b).setAttribute('aria-current','page');else $(b).removeAttribute('aria-current');
- if(al){for(const t of['in','card','out'])$('p'+t).replaceChildren(...db.items.filter(i=>grp(i)===t&&!i.off&&!i.move).map(planRow));return whole()}
- if(mo)for(const t of['in','card','out'])$('l'+t).replaceChildren(...shown(t).map(row));else year();
+ if(al){for(const t of['in','card','out'])$('p'+t).replaceChildren(...db.items.filter(i=>grp(i)===t&&!i.off&&!i.move&&!i.once).map(planRow));return whole()}
+ if(mo)for(const t of['in','card','out','once'])$('l'+t).replaceChildren(...shown(t).map(row));else year();
  totals();
 }
 function row(it){
@@ -318,28 +319,38 @@ function ask(title,value,num,fn){done=fn;cur=null;$('dt').textContent=title;$('d
 $('form').onsubmit=e=>{e.preventDefault();if(done($('di').value.trim())===false)$('di').focus();else $('dlg').close()};
 $('cancel').onclick=()=>$('dlg').close();
 const taken=(type,name,self)=>db.items.find(i=>i!==self&&i.type===type&&i.name===name);
-function edit(it){ask('項目を編集',it.name,false,s=>{if(!s)return false;if(taken(it.type,s,it)){msg('同じ名前の項目があります（削除済みを含む）。');return false}const n=parse($('fx').value);if(n===undefined&&$('fx').value.trim()){msg('固定額が数字として読めません。');return false}
- it.name=s;setPlan(it,n);if($('cy').value)it.cyc=$('cy').value;else delete it.cyc;if($('cd').checked)it.card=true;else delete it.card;
+const cyLabel=()=>{const o=$('cy').value==='once';$('fxt').textContent=o?'この月の金額':$('cy').value?'1回分の固定額':'毎月の固定額';$('fx').placeholder=o?'0':'なし'};
+$('cy').onchange=cyLabel;
+// 入力に問題があれば理由を返す
+function fieldsError(){const t=$('fx').value.trim();if(parse(t)===undefined&&t)return'金額が数字として読めません。';
+ if($('cy').value==='once'&&!t)return'この月の金額を入れてください。'}
+function applyFields(it){const n=parse($('fx').value),c=$('cy').value;delete it.cyc;delete it.once;
+ if(c==='once'){it.once=true;setPlan(it);put(key(),it.id,n)}else{if(c)it.cyc=c;setPlan(it,n)}}
+function edit(it){ask('項目を編集',it.name,false,s=>{if(!s)return false;if(taken(it.type,s,it)){msg('同じ名前の項目があります（削除済みを含む）。');return false}const bad=fieldsError();if(bad){msg(bad);return false}
+ it.name=s;applyFields(it);if($('cd').checked)it.card=true;else delete it.card;
  if($('mv').checked!==!!it.move){const c=cashNow();if($('mv').checked)it.move=true;else delete it.move;if(c!==undefined)setCash(c)} // 今ある金額は変えない
- save();render()});cur=it;$('mv').checked=!!it.move;$('cy').value=it.cyc||'';$('fx').value=fmt(it.plan);$('cd').checked=!!it.card;
+ save();render()});cur=it;$('mv').checked=!!it.move;$('cy').value=it.once?'once':it.cyc||'';$('fx').value=fmt(it.once?val(key(),it.id):it.plan);cyLabel();$('cd').checked=!!it.card;
  for(const x of['tools','mvl','cyl','fxl'])$(x).hidden=false;$('cdl').hidden=it.type==='in'}
 function move(d){const l=shown(grp(cur)),o=l[l.indexOf(cur)+d];if(!o)return;
  const a=db.items;a.splice(a.indexOf(cur),1);a.splice(a.indexOf(o)+(d>0?1:0),0,cur);save();render()}
 $('up').onclick=()=>move(-1);$('down').onclick=()=>move(1);
 $('del').onclick=async()=>{
+ if(cur.once){if(!await msg(`「${cur.name}」をこの月から削除しますか？`,true))return;
+  put(key(),cur.id);if(!Object.values(db.months).some(o=>o[cur.id]!==undefined))db.items.splice(db.items.indexOf(cur),1);
+  save();$('dlg').close();return render()}
  const used=Object.keys(db.months).some(k=>val(k,cur.id)!==undefined);
  if(!await msg(`「${cur.name}」を削除しますか？`+(used?'\n金額を入力済みの月には残ります。':''),true))return;
  if(used){cur.off=true;delete cur.from}else db.items.splice(db.items.indexOf(cur),1);
  save();$('dlg').close();render()};
 document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const g=b.dataset.add,t=g==='in'?'in':'out';
- ask({in:'収入の項目を追加',card:'カードを追加',out:'支出の項目を追加'}[g],'',false,s=>{
-  if(!s)return false;const o=taken(t,s),n=parse($('fx').value);
-  if(o&&!o.off){msg('同じ名前の項目があります。');return false}
-  if(n===undefined&&$('fx').value.trim()){msg('固定額が数字として読めません。');return false}
+ ask({in:'収入の項目を追加',card:'カードを追加',out:'毎月の支出を追加',once:'この月だけの支出を追加'}[g],'',false,s=>{
+  if(!s)return false;const o=taken(t,s),one=$('cy').value==='once',bad=fieldsError();
+  if(o&&!o.off&&!(o.once&&one&&val(key(),o.id)===undefined)){msg('同じ名前の項目があります。');return false}
+  if(bad){msg(bad);return false}
   const it=o||mk(t,s);delete it.off;if(g==='card')it.card=true;else delete it.card;
-  if($('cy').value)it.cyc=$('cy').value;else delete it.cyc;delete it.from;setPlan(it,n);
+  delete it.from;applyFields(it);
   if(!o)db.items.push(it);save();render()});
- $('fx').value=$('cy').value='';$('fxl').hidden=$('cyl').hidden=false});
+ $('fx').value='';$('cy').value=g==='once'?'once':'';cyLabel();$('fxl').hidden=false;$('cyl').hidden=g==='once'});
 
 function step(d){if(view==='year')y+=d;else{m+=d;if(m<1){m=12;y--}if(m>12){m=1;y++}}render()}
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
@@ -357,7 +368,7 @@ $('cform').onsubmit=e=>{e.preventDefault();const ps=cparts();
  const parts=ps.map(p=>({name:p.name||'口座',amt:p.amt||0}));setCash(parts.reduce((s,p)=>s+p.amt,0),thisKey(),parts);save();$('cdlg').close();render()};
 $('tm').onclick=()=>{view='month';render();scrollTo(0,0)};$('ty').onclick=()=>{view='year';render();scrollTo(0,0)};
 $('copy').onclick=()=>{const p=prevKey();let c=0;
- for(const i of db.items){const v=val(p,i.id);if(!i.off&&v!==undefined&&got(key(),i)===undefined&&due(i,key())){put(key(),i.id,v);c++}}
+ for(const i of db.items){const v=val(p,i.id);if(!i.off&&!i.once&&v!==undefined&&got(key(),i)===undefined&&due(i,key())){put(key(),i.id,v);c++}}
  if(!c)return msg('コピーできる金額がありません。');save();render()};
 
 const REST='内訳にない分';
@@ -368,6 +379,7 @@ $('exp').onclick=async()=>{
   if(v!==undefined)out.push([`${+k.slice(0,4)}年${+k.slice(5)}月`,i.type==='in'?'収入':'支出',q(i.name),v].join(','))}
  const t=label(thisKey());
  for(const i of db.items)if(i.plan!==undefined&&!i.off)out.push([t,i.type==='in'?'収入予測':'支出予測',q(i.name),i.plan].join(','));
+ for(const i of db.items)if(i.once&&!i.off)out.push([t,i.type==='in'?'収入単発':'支出単発',q(i.name),1].join(','));
  for(const i of db.items)if(i.card&&!i.off)out.push([t,'カード',q(i.name),1].join(','));
  for(const i of db.items)if(i.cyc&&!i.off)out.push([t,i.type==='in'?'収入周期':'支出周期',q(i.name),i.cyc==='even'?2:1].join(','));
  for(const i of db.items)if(i.move&&!i.off)out.push([t,i.type==='in'?'収入移動':'支出移動',q(i.name),1].join(','));
@@ -391,13 +403,13 @@ $('file').onchange=async()=>{
  const sum=new Map();let ok=0,bad=0;
  for(const r of csv(t)){
   if(r.every(c=>!c.trim())||r[0].trim()==='年月')continue;
-  const d=r[0].normalize('NFKC').match(/^\s*(\d{4})\D+(\d{1,2})(?!\d)/),ty={収入:'in',支出:'out',収入予測:'pin',支出予測:'pout',収入移動:'min',支出移動:'mout',収入周期:'cin',支出周期:'cout',カード:'kout',残高:'cash'}[r[1]?.trim()],n=r[2]?.trim(),v=parse(r[3]??'');
+  const d=r[0].normalize('NFKC').match(/^\s*(\d{4})\D+(\d{1,2})(?!\d)/),ty={収入:'in',支出:'out',収入予測:'pin',支出予測:'pout',収入移動:'min',支出移動:'mout',収入周期:'cin',支出周期:'cout',カード:'kout',収入単発:'sin',支出単発:'sout',残高:'cash'}[r[1]?.trim()],n=r[2]?.trim(),v=parse(r[3]??'');
   if(!d||+d[2]<1||+d[2]>12||!ty||!n||v===undefined){bad++;continue}
   const id=JSON.stringify([key(+d[1],+d[2]),ty,n]);sum.set(id,(sum.get(id)||0)+v);ok++}
  if(!ok)return msg('読み込める行がありませんでした。列は「年月, 区分, 項目, 金額」にしてください。');
  if(!await msg(`${ok}行を読み込みます。`+(bad?`\n形式が合わない${bad}行は飛ばします。`:'')+'\n同じ月・同じ項目の金額は上書きされます。',true))return;
  const used=new Set();let cash;for(const[id,v]of sum){const[k,ty,n]=JSON.parse(id);if(ty==='cash'){(cash??={k,s:0,ps:[]}).s+=v;if(n!==REST)cash.ps.push({name:n,amt:v});continue}
-  const mv=ty[0]==='m',p=ty[0]==='p',cy=ty[0]==='c',cd=ty[0]==='k',t=mv||p||cy||cd?ty.slice(1):ty;let i=taken(t,n);if(!i)db.items.push(i=mk(t,n));used.add(i);if(cd)i.card=true;else if(cy)i.cyc=v===2?'even':'odd';else if(mv)i.move=true;else if(p){i.plan=v;delete i.off}else put(k,i.id,v)}
+  const mv=ty[0]==='m',p=ty[0]==='p',cy=ty[0]==='c',cd=ty[0]==='k',on=ty[0]==='s',t=mv||p||cy||cd||on?ty.slice(1):ty;let i=taken(t,n);if(!i)db.items.push(i=mk(t,n));used.add(i);if(on){i.once=true;delete i.cyc;setPlan(i)}else if(cd)i.card=true;else if(cy)i.cyc=v===2?'even':'odd';else if(mv)i.move=true;else if(p){i.plan=v;delete i.off}else put(k,i.id,v)}
  db.items=db.items.filter(i=>used.has(i)||i.id[0]!=='d'||!PRESET.includes(i.name)||i.plan!==undefined||Object.values(db.months).some(o=>o[i.id]!==undefined));
  roll();if(cash)setCash(cash.s,cash.k,cash.ps.length?cash.ps:undefined);
  save();render();msg('読み込みました。')};

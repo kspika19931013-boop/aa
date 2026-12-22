@@ -1,6 +1,6 @@
 // つながるときは最新版を表示し、オフラインや遅いときは保存済みの画面を出す。
 // 公開するたびに VERSION と index.html の版表示を上げる（開いている画面も自動で切り替わる）
-const VERSION = '2026-12-22.2';
+const VERSION = '2026-12-22.3';
 const CACHE = 'shushi-app-' + VERSION;
 const FILES = ['./', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil((async () => {
