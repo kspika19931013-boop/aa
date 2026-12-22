@@ -108,6 +108,7 @@ tr.neg{background:color-mix(in srgb,var(--out) 12%,transparent)}
  <button class="wide" id="imp">CSVを読み込む</button>
  <input type="file" id="file" accept=".csv,text/csv" hidden>
  <p class="note">CSVの列は「年月, 区分, 項目, 金額」です（例：2026年12月, 支出, 食費, 30000）。今ある金額と予測の設定も一緒に書き出します。<span id="where"></span></p>
+ <p class="note">版：2026-12-22.2</p>
 </div>
 </main>
 <nav class="tabs" id="tabs"><button id="ta">全体</button><button id="tm">月</button><button id="ty">年間</button></nav>
@@ -187,7 +188,7 @@ async function boot(){
   const raw=localStorage.getItem(KEY);
   if(raw)try{const d=JSON.parse(raw);if(!d.items||!d.months)throw 0;db=d}
    catch{localStorage.setItem(KEY+'-broken-'+Date.now(),raw);msg('保存データを読み込めませんでした。元のデータは端末内に残してあります。')}
-  navigator.storage?.persist?.();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+  navigator.storage?.persist?.();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').then(r=>document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})}));
   return start()}
  const fail=()=>{if(!ready)$('load').textContent='データを読み込めません。電波とClaudeへのログインを確認して、開き直してください。';else stat('接続が切れました。ページを開き直してください。',true)};
  const slow=setTimeout(fail,10000);
