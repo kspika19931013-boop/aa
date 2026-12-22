@@ -54,6 +54,11 @@ dialog{width:min(340px,calc(100vw - 32px));border:0;border-radius:16px;backgroun
 dialog::backdrop{background:#0007}
 dialog h3{margin:0 0 12px;font-size:17px}
 dialog input{width:100%;height:48px}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:10px;font-size:14px}
+.chk input{width:22px;height:22px;flex:none;accent-color:#17694a}
+.acc{display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:8px;margin-bottom:8px}
+.acc input+input{text-align:right}
+#cdlg{max-height:80vh;margin-top:8vh}
 .acts{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
 .acts button{padding:0 12px}
 #head{font-size:21px;line-height:1.45;font-weight:700;margin:0;padding:12px 0 4px;text-wrap:balance}
@@ -77,6 +82,7 @@ tr.neg{background:color-mix(in srgb,var(--out) 12%,transparent)}
 <p id="load">読み込み中…</p>
 <div id="all" hidden>
  <button class="wide main" id="cash"></button>
+ <p id="acc" class="note" hidden></p>
  <section><p id="head"></p><p id="sub" class="note"></p></section>
  <section id="fs"><h2>これから12か月の予測</h2><table class="num"><thead><tr><th>月</th><th>収入</th><th>支出</th><th>月末の残高</th></tr></thead><tbody id="fb"></tbody></table></section>
  <section><h2>予測に使う毎月の金額</h2><div id="pin"></div><div id="pout"></div></section>
@@ -85,6 +91,7 @@ tr.neg{background:color-mix(in srgb,var(--out) 12%,transparent)}
 <div id="month" hidden>
  <section><h2>収入<span class="num in" id="sin"></span></h2><div id="lin"></div><button class="add" data-add="in">＋ 収入の項目を追加</button></section>
  <section><h2>支出<span class="num out" id="sout"></span></h2><div id="lout"></div><button class="add" data-add="out">＋ 支出の項目を追加</button></section>
+ <p id="mvn" class="note" hidden></p>
  <button class="wide" id="copy">先月の金額を空欄にコピー</button>
  <p class="note">項目名をタップすると、名前の変更・並べ替え・削除ができます。支出の「＋」は、今の金額に足し算します。</p>
 </div>
@@ -101,10 +108,17 @@ tr.neg{background:color-mix(in srgb,var(--out) 12%,transparent)}
 
 <dialog id="dlg"><form id="form" novalidate>
  <h3 id="dt"></h3><input id="di" autocomplete="off">
+ <label class="chk" id="mvl"><input type="checkbox" id="mv"><span>貯金などとの間の移動（今ある金額と予測には数えない）</span></label>
  <div class="acts" id="tools"><button type="button" id="up">↑ 上へ</button><button type="button" id="down">↓ 下へ</button><button type="button" id="del" class="out">削除</button></div>
  <div class="acts"><button type="button" id="cancel">キャンセル</button><button class="ok">OK</button></div>
 </form></dialog>
 
+<dialog id="cdlg"><form id="cform" novalidate>
+ <h3>今ある金額</h3><p class="note" style="margin:0 0 12px">口座や現金ごとに、今の残高を入れてください。</p>
+ <div id="crows"></div><button type="button" class="add" id="cadd">＋ 口座を追加</button>
+ <p class="bal" style="margin:8px 0 0"><span>合計</span><strong class="num" id="csum"></strong></p>
+ <div class="acts"><button type="button" id="ccancel">キャンセル</button><button class="ok">OK</button></div>
+</form></dialog>
 <dialog id="mdl"><p id="mt"></p><div class="acts"><button type="button" id="mno">キャンセル</button><button type="button" class="ok" id="myes">OK</button></div></dialog>
 
 <script>
@@ -140,7 +154,7 @@ async function flush(){
   stat(again?'まだ保存できていません。自動でやり直します。':'保存できません。ページを開き直してください。',true);if(again)timer=setTimeout(flush,5000)}
  finally{writing=false}}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&timer&&hosted)flush()});
-const busy=()=>$('dlg').open||$('mdl').open||document.activeElement?.tagName==='INPUT';
+const busy=()=>$('cdlg').open||$('dlg').open||$('mdl').open||document.activeElement?.tagName==='INPUT';
 function receive(snap){
  if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
  if(ready&&busy()){held=snap;return}
@@ -153,7 +167,7 @@ function receive(snap){
   known[d.id]=c}
  start()}
 const later=()=>setTimeout(()=>{if(held&&!busy())receive(held)},400);
-document.addEventListener('focusout',later);$('dlg').addEventListener('close',later);$('mdl').addEventListener('close',later);
+document.addEventListener('focusout',later);$('dlg').addEventListener('close',later);$('mdl').addEventListener('close',later);$('cdlg').addEventListener('close',later);
 function start(){ready=true;$('load').hidden=true;render()}
 async function boot(){
  $('where').textContent=hosted?'データはClaude上のあなた専用の領域に保存されます。':'データはこの端末の中だけにあるので、ときどき書き出しておくと安心です。';
@@ -186,19 +200,20 @@ const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(t
 // 削除した項目は、金額が入っている月にだけ表示する
 const shown=type=>db.items.filter(i=>i.type===type&&(!i.off||val(key(),i.id)!==undefined));
 
-const net=k=>total(k,'in')-total(k,'out');
+// 貯金との間の移動は、手元のお金全体の増減には数えない
+const net=k=>db.items.reduce((s,i)=>i.move?s:s+(i.type==='in'?1:-1)*(val(k,i.id)||0),0);
 const thisKey=()=>{const d=new Date();return key(d.getFullYear(),d.getMonth()+1)};
 const addM=(k,n)=>{const t=+k.slice(0,4)*12+ +k.slice(5)-1+n;return key(Math.floor(t/12),t%12+1)};
 const label=k=>`${+k.slice(0,4)}年${+k.slice(5)}月`;
 // 今ある金額 = 最後に入力した残高 + それ以降に増減した収支
-function cashNow(){const c=db.cash;if(!c)return;let s=c.amt-c.net;for(let k=c.k;k<=thisKey();k=addM(k,1))s+=net(k);return s}
-function setCash(n,k=thisKey()){db.cash={amt:n,k,net:net(k)}}
+function cashNow(){const c=db.cash;if(c?.amt===undefined)return;let s=c.amt-c.net;for(let k=c.k;k<=thisKey();k=addM(k,1))s+=net(k);return s}
+function setCash(n,k=thisKey(),parts=db.cash?.parts){db.cash={amt:n,k,net:net(k)};if(parts)db.cash.parts=parts}
 // 毎月の見込み額: 記録のある直近3か月の平均。過去の記録がない項目は今月の金額
 function auto(it){const t=thisKey(),past=Object.keys(db.months).filter(k=>k<t).sort(),first=past.find(k=>val(k,it.id)!==undefined);
  if(!first)return val(t,it.id)||0;
  const h=past.slice(-3).filter(k=>k>=first);return Math.round(h.reduce((s,k)=>s+(val(k,it.id)||0),0)/h.length)}
-const est=it=>it.off?0:it.plan??auto(it);
-function forecast(){let bal=cashNow()??0;const t=thisKey(),es=db.items.map(i=>[i,est(i)]);
+const est=it=>it.off||it.move?0:it.plan??auto(it);
+function forecast(){let bal=cashNow()??0;const t=thisKey(),es=db.items.filter(i=>!i.move).map(i=>[i,est(i)]);
  return Array.from({length:13},(_,n)=>{const k=addM(t,n),o={k,in:0,out:0};
   for(const[i,e]of es){const v=val(k,i.id);o[i.type]+=n?v??e:Math.max(0,e-(v||0))} // 今月は、まだ入力していない残り分だけ
   bal+=o.in-o.out;o.bal=bal;return o})}
@@ -206,11 +221,13 @@ function whole(){
  const c=cashNow(),f=forecast(),flow=db.items.reduce((s,i)=>s+(i.type==='in'?1:-1)*est(i),0),some=db.items.some(i=>est(i));
  $('bal').textContent=c===undefined?'未入力':yen(c);$('bal').className='num '+(c<0?'out':'');
  $('cash').textContent=c===undefined?'今ある金額を入力する':'今ある金額を更新する';
+ const ps=c===undefined?[]:db.cash.parts||[];$('acc').hidden=!ps.length;$('acc').textContent='入力時の内訳：'+ps.map(p=>`${p.name} ${yen(p.amt)}`).join('、');
  $('fs').hidden=c===undefined||!some;
  let h,u='';const bad=f.find(r=>r.bal<0),end=f[12],low=f.reduce((a,b)=>b.bal<a.bal?b:a),pace=`毎月の見込みは${flow<0?'':'+'}${yen(flow)}です。`;
  if(c===undefined){h='まず、今ある金額を入れてください';u='銀行・現金などの合計です。そこから先の残高を予測します。'}
  else if(!some){h='収入と支出を入れると予測が出ます';u='「月」の画面で入力するか、下の「毎月の金額」に入れてください。'}
  else if(bad){h=`${label(bad.k)}末に ${yen(bad.bal)} になりそうです`;u=`12か月先までで一番少ないのは${label(low.k)}末の${yen(low.bal)}。`+pace}
+ else if(flow<0&&end.bal/-flow<120){const n=Math.floor(end.bal/-flow)+1;h=`このままだと、${label(addM(end.k,n))}ごろにマイナスになりそうです`;u=`${label(end.k)}末の見込みは${yen(end.bal)}。`+pace}
  else{h='12か月先まで、マイナスにはならなそうです';u=`${label(end.k)}末の見込みは${yen(end.bal)}。`+pace}
  $('head').textContent=h;$('head').className=bad&&c!==undefined&&some?'out':'';$('sub').textContent=u;
  $('fb').replaceChildren(...f.map((r,n)=>el('tr',{className:r.bal<0?'neg':''},el('th',{textContent:n?`${n===1||r.k.endsWith('-01')?r.k.slice(2,4)+'年':''}${+r.k.slice(5)}月`:'今月の残り'}),
@@ -227,6 +244,8 @@ function totals(){
  const ks=view==='month'?[key()]:Array.from({length:12},(_,i)=>key(y,i+1));
  const a=ks.reduce((s,k)=>s+total(k,'in'),0),b=ks.reduce((s,k)=>s+total(k,'out'),0);
  $('tin').textContent=$('sin').textContent=yen(a);$('tout').textContent=$('sout').textContent=yen(b);
+ const mv=mo=>db.items.filter(i=>i.move&&i.type===mo).reduce((s,i)=>s+(val(key(),i.id)||0),0),mi=mv('in'),mu=mv('out');
+ $('mvn').hidden=!mi&&!mu;$('mvn').textContent=[mi&&`収入のうち ${yen(mi)}`,mu&&`支出のうち ${yen(mu)}`].filter(Boolean).join('、')+` は貯金などとの間の移動です。除くと ${yen(a-mi-b+mu)} です。`;
  $('bal').textContent=yen(a-b);$('bal').className='num '+(a-b<0?'out':'');
 }
 function render(){
@@ -236,7 +255,7 @@ if(!ready)return;
  $('pair').hidden=$('prev').hidden=$('next').hidden=al;$('bl').textContent=al?'今ある金額':'残り';
  $('title').textContent=al?'全体':mo?`${y}年${m}月`:`${y}年`;
  for(const[b,v]of[['ta','all'],['tm','month'],['ty','year']])if(view===v)$(b).setAttribute('aria-current','page');else $(b).removeAttribute('aria-current');
- if(al){for(const t of['in','out'])$('p'+t).replaceChildren(...db.items.filter(i=>i.type===t&&!i.off).map(planRow));return whole()}
+ if(al){for(const t of['in','out'])$('p'+t).replaceChildren(...db.items.filter(i=>i.type===t&&!i.off&&!i.move).map(planRow));return whole()}
  if(mo)for(const t of['in','out'])$('l'+t).replaceChildren(...shown(t).map(row));else year();
  totals();
 }
@@ -265,11 +284,13 @@ function year(){
 
 let done,cur;
 function ask(title,value,num,fn){done=fn;cur=null;$('dt').textContent=title;$('di').value=value;$('di').inputMode=num?'numeric':'text';$('di').setAttribute('aria-label',title);
- $('tools').hidden=true;$('dlg').showModal();$('di').focus()}
+ $('tools').hidden=$('mvl').hidden=true;$('dlg').showModal();$('di').focus()}
 $('form').onsubmit=e=>{e.preventDefault();if(done($('di').value.trim())===false)$('di').focus();else $('dlg').close()};
 $('cancel').onclick=()=>$('dlg').close();
 const taken=(type,name,self)=>db.items.find(i=>i!==self&&i.type===type&&i.name===name);
-function edit(it){ask('項目を編集',it.name,false,s=>{if(!s)return false;if(taken(it.type,s,it)){msg('同じ名前の項目があります（削除済みを含む）。');return false}it.name=s;save();render()});cur=it;$('tools').hidden=false}
+function edit(it){ask('項目を編集',it.name,false,s=>{if(!s)return false;if(taken(it.type,s,it)){msg('同じ名前の項目があります（削除済みを含む）。');return false}it.name=s;
+ if($('mv').checked!==!!it.move){const c=cashNow();if($('mv').checked)it.move=true;else delete it.move;if(c!==undefined)setCash(c)} // 今ある金額は変えない
+ save();render()});cur=it;$('mv').checked=!!it.move;$('tools').hidden=$('mvl').hidden=false}
 function move(d){const l=shown(cur.type),o=l[l.indexOf(cur)+d];if(!o)return;
  const a=db.items;a.splice(a.indexOf(cur),1);a.splice(a.indexOf(o)+(d>0?1:0),0,cur);save();render()}
 $('up').onclick=()=>move(-1);$('down').onclick=()=>move(1);
@@ -286,12 +307,23 @@ document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>ask(b.dataset.a
 function step(d){if(view==='year')y+=d;else{m+=d;if(m<1){m=12;y--}if(m>12){m=1;y++}}render()}
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
 $('ta').onclick=()=>{view='all';render();scrollTo(0,0)};
-$('cash').onclick=()=>ask('今ある金額（銀行・現金などの合計）',cashNow()??'',true,s=>{const n=parse(s);if(n===undefined)return false;setCash(n);save();render()});
+const cparts=()=>[...$('crows').children].map(r=>{const[a,b]=r.children;return{name:a.value.trim(),raw:b.value.trim(),amt:parse(b.value)}}).filter(p=>p.name||p.raw);
+const csum=()=>{$('csum').textContent=yen(cparts().reduce((s,p)=>s+(p.amt||0),0))};
+function crow(p={}){const b=el('input',{inputMode:'numeric',autocomplete:'off',className:'num',placeholder:'0',ariaLabel:(p.name||'口座')+'の残高',value:fmt(p.amt),oninput:csum});
+ b.onfocus=()=>{b.value=parse(b.value)??b.value;b.select()};b.onblur=()=>{const n=parse(b.value);if(n!==undefined)b.value=fmt(n)};
+ $('crows').append(el('div',{className:'acc'},el('input',{autocomplete:'off',placeholder:'口座の名前',ariaLabel:'口座の名前',value:p.name||''}),b))}
+$('cash').onclick=()=>{$('crows').replaceChildren();const c=cashNow(),ps=db.cash?.parts;
+ (ps?.length?ps:c===undefined?[{name:'銀行'},{name:'現金'}]:[{name:'合計',amt:c}]).forEach(crow);csum();$('cdlg').showModal()};
+$('cadd').onclick=()=>{crow();$('crows').lastChild.firstChild.focus()};$('ccancel').onclick=()=>$('cdlg').close();
+$('cform').onsubmit=e=>{e.preventDefault();const ps=cparts();
+ if(!ps.some(p=>p.raw))return msg('金額を入れてください。');if(ps.some(p=>p.raw&&p.amt===undefined))return msg('数字として読めない金額があります。');
+ const parts=ps.map(p=>({name:p.name||'口座',amt:p.amt||0}));setCash(parts.reduce((s,p)=>s+p.amt,0),thisKey(),parts);save();$('cdlg').close();render()};
 $('tm').onclick=()=>{view='month';render();scrollTo(0,0)};$('ty').onclick=()=>{view='year';render();scrollTo(0,0)};
 $('copy').onclick=()=>{const p=prevKey();let c=0;
  for(const i of db.items){const v=val(p,i.id);if(!i.off&&v!==undefined&&val(key(),i.id)===undefined){put(key(),i.id,v);c++}}
  if(!c)return msg('コピーできる金額がありません。');save();render()};
 
+const REST='内訳にない分';
 const q=s=>/[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
 $('exp').onclick=async()=>{
  const out=['年月,区分,項目,金額'];
@@ -299,7 +331,9 @@ $('exp').onclick=async()=>{
   if(v!==undefined)out.push([`${+k.slice(0,4)}年${+k.slice(5)}月`,i.type==='in'?'収入':'支出',q(i.name),v].join(','))}
  const t=label(thisKey());
  for(const i of db.items)if(i.plan!==undefined&&!i.off)out.push([t,i.type==='in'?'収入予測':'支出予測',q(i.name),i.plan].join(','));
- if(db.cash)out.push([t,'残高','今ある金額',cashNow()].join(','));
+ for(const i of db.items)if(i.move&&!i.off)out.push([t,i.type==='in'?'収入移動':'支出移動',q(i.name),1].join(','));
+ const c=cashNow();if(c!==undefined){const ps=db.cash.parts||[],d=c-ps.reduce((s,p)=>s+p.amt,0);
+  for(const p of ps)out.push([t,'残高',q(p.name),p.amt].join(','));if(d||!ps.length)out.push([t,'残高',REST,d].join(','))}
  const d=new Date(),f=new File(['\ufeff'+out.join('\r\n')+'\r\n'],`shushi-${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.csv`,{type:'text/csv'});
  if(hosted){try{const dl=await claude.use('downloads');if(!dl)throw 0;await dl.save({filename:f.name,data:f})}catch{msg('書き出しは完了しませんでした。')}return}
  if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
@@ -318,14 +352,14 @@ $('file').onchange=async()=>{
  const sum=new Map();let ok=0,bad=0;
  for(const r of csv(t)){
   if(r.every(c=>!c.trim())||r[0].trim()==='年月')continue;
-  const d=r[0].normalize('NFKC').match(/^\s*(\d{4})\D+(\d{1,2})(?!\d)/),ty={収入:'in',支出:'out',収入予測:'pin',支出予測:'pout',残高:'cash'}[r[1]?.trim()],n=r[2]?.trim(),v=parse(r[3]??'');
+  const d=r[0].normalize('NFKC').match(/^\s*(\d{4})\D+(\d{1,2})(?!\d)/),ty={収入:'in',支出:'out',収入予測:'pin',支出予測:'pout',収入移動:'min',支出移動:'mout',残高:'cash'}[r[1]?.trim()],n=r[2]?.trim(),v=parse(r[3]??'');
   if(!d||+d[2]<1||+d[2]>12||!ty||!n||v===undefined){bad++;continue}
   const id=JSON.stringify([key(+d[1],+d[2]),ty,n]);sum.set(id,(sum.get(id)||0)+v);ok++}
  if(!ok)return msg('読み込める行がありませんでした。列は「年月, 区分, 項目, 金額」にしてください。');
  if(!await msg(`${ok}行を読み込みます。`+(bad?`\n形式が合わない${bad}行は飛ばします。`:'')+'\n同じ月・同じ項目の金額は上書きされます。',true))return;
- let cash;for(const[id,v]of sum){const[k,ty,n]=JSON.parse(id);if(ty==='cash'){cash=[v,k];continue}
-  const p=ty[0]==='p',t=p?ty.slice(1):ty;let i=taken(t,n);if(!i)db.items.push(i=mk(t,n));if(p){i.plan=v;delete i.off}else put(k,i.id,v)}
- if(cash)setCash(...cash);
+ let cash;for(const[id,v]of sum){const[k,ty,n]=JSON.parse(id);if(ty==='cash'){(cash??={k,s:0,ps:[]}).s+=v;if(n!==REST)cash.ps.push({name:n,amt:v});continue}
+  const mv=ty[0]==='m',p=ty[0]==='p',t=mv||p?ty.slice(1):ty;let i=taken(t,n);if(!i)db.items.push(i=mk(t,n));if(mv)i.move=true;else if(p){i.plan=v;delete i.off}else put(k,i.id,v)}
+ if(cash)setCash(cash.s,cash.k,cash.ps.length?cash.ps:undefined);
  save();render();msg('読み込みました。')};
 
 boot();
